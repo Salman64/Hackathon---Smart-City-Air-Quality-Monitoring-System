@@ -193,6 +193,16 @@ def load_silver(conn, combined_df):
     try:
         cur.execute("TRUNCATE TABLE CLEAN.AQI_CLEAN")
         records = combined_df.astype(object).where(pd.notna(combined_df), None).to_dict("records")
+
+        # The Snowflake connector can't bind pandas.Timestamp / numpy.datetime64
+        # objects directly (raises "Binding data in type (timestamp) is not
+        # supported") — convert any Timestamp-like values to native Python
+        # datetime objects first.
+        for r in records:
+            for key, value in r.items():
+                if isinstance(value, pd.Timestamp):
+                    r[key] = value.to_pydatetime()
+
         if records:
             cur.executemany(INSERT_SILVER_SQL, records)
         conn.commit()
